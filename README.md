@@ -1,271 +1,193 @@
-# MySQL Query Performance Prediction and Index Optimization
+# MySQL Query Performance Prediction and Index Optimization Using Machine Learning
 
-A Python, machine-learning, and MySQL project for exploring SQL query performance. The project uses MySQL execution plans to extract query characteristics, applies a previously trained Linear Regression model to predict query execution time, compares saved benchmark and index-experiment results, and provides a notebook workflow for analyzing new read-only SQL queries.
+A reproducible Jupyter Notebook project that benchmarks SQL queries in MySQL, extracts approximate query-plan features, compares Linear Regression with Random Forest, and experiments with database indexes.
 
-## Project Overview
+## Project overview
 
-The project focuses on understanding and analyzing SQL query performance through two complementary activities:
+Database queries can have very different execution costs depending on filters, joins, sorting, aggregation, data volume, and indexes. This project explores whether simple machine-learning models can estimate query elapsed time from features extracted from MySQL execution plans. It also measures how selected indexes affect a small read-only query workload.
 
-1. **Query performance prediction:** extract features from MySQL's JSON execution plan and use a saved Linear Regression pipeline to estimate query execution time.
-2. **Index optimization analysis:** load and visualize previously recorded index benchmark results to compare query timings before and after candidate index tests.
+**This is a prototype for analysis and learning. It is not an automatic SQL optimiser.** It does not rewrite SQL or automatically select and deploy production indexes.
 
-The arranged notebook, `ml_final_arranged-checkpoint.ipynb`, is primarily a **project demonstration and analysis workflow**. It reconnects to an existing MySQL database, loads an existing trained model and saved CSV results, displays tables and charts, and lets users analyze new read-only `SELECT` queries. It does not retrain the model or automatically create or modify indexes.
+## Features
 
-## Key Features
+- MySQL 8 connection and schema verification
+- Diverse read-only SQL benchmark workload
+- Repeated query timing with warm-up runs
+- `EXPLAIN FORMAT=JSON` plan parsing
+- Feature extraction:
+    - `estimated_rows`
+    - `table_count`
+    - `index_used_count`
+- Linear Regression and Random Forest comparison
+- Query-template grouped train/test split using `GroupShuffleSplit`
+- MAE, RMSE, and R² evaluation
+- Slow-query template analysis
+- Candidate date and amount index experiments
+- Measured-versus-predicted and index-improvement plots
+- Reusable function to analyse a new read-only SELECT query
 
-- Connects to an existing MySQL database.
-- Lists and verifies the database tables.
-- Loads a saved Linear Regression model using Joblib.
-- Reads previously generated model, benchmark, and index-result CSV files.
-- Displays saved model evaluation metrics.
-- Visualizes actual versus predicted execution time.
-- Summarizes measured execution time by query template.
-- Displays saved index optimization experiment results.
-- Analyzes a new read-only SQL query using `EXPLAIN FORMAT=JSON`.
-- Extracts query-plan features and predicts execution time.
-- Measures query execution plus result-fetch time.
-- Saves query results, summaries, SQL text, and execution plans.
+## Technology stack
 
-## Technology Stack
+- Python
+- Jupyter Notebook
+- MySQL 8
+- pandas and NumPy
+- scikit-learn
+- Matplotlib
+- mysql-connector-python
+- joblib
 
-| Technology | Role |
-|---|---|
-| Python | Main programming language |
-| Jupyter Notebook | Interactive project workflow |
-| MySQL | Relational database and query execution |
-| MySQL Connector/Python | Connects Python to MySQL |
-| Pandas | Loads, processes, displays, and exports tabular data |
-| NumPy | Numerical operations |
-| Scikit-learn | Trained regression pipeline |
-| Matplotlib | Benchmark and prediction visualizations |
-| Joblib | Loads the serialized model |
-| IPython | Notebook display utilities |
+## Repository structure
 
-## Machine Learning Approach
-
-### Model
-
-The arranged notebook loads a previously trained **Linear Regression pipeline** from a Joblib artifact. It does not train the model again.
-
-### Input features
-
-The model expects these features, in the saved feature order:
-
-| Feature | Description |
-|---|---|
-| `estimated_rows` | Sum of MySQL's estimated rows examined per scan across table entries in the execution plan |
-| `table_count` | Number of table entries found while traversing the execution plan |
-| `index_used_count` | Number of table entries that report an index key |
-
-The notebook obtains these values from `EXPLAIN FORMAT=JSON` and passes them to the loaded model.
-
-### Target and prediction
-
-The model was developed to estimate query execution time in seconds. During live query analysis, the notebook displays both the model's predicted time and the measured client-observed time.
-
-### Saved evaluation metrics
-
-The notebook loads the existing `final_model_metrics.csv` file and displays the following recorded result:
-
-| Model | MAE (seconds) | RMSE (seconds) | R² |
-|---|---:|---:|---:|
-| Linear Regression | 0.080039 | 0.116693 | 0.184116 |
-
-**Interpretation:** the recorded R² of approximately 0.184 indicates limited predictive power. Treat the output as an experimental estimate, not a guaranteed or production-grade latency prediction.
-
-## Query Analysis Workflow
-
-The `analyze_query()` helper provides an end-to-end analysis for a single read-only `SELECT` statement:
-
-1. Accepts a SQL query.
-2. Requests its execution plan using `EXPLAIN FORMAT=JSON`.
-3. Traverses the JSON plan and extracts `estimated_rows`, `table_count`, and `index_used_count`.
-4. Passes the extracted features to the saved Linear Regression model.
-5. Executes the query and measures elapsed time, including fetching the result rows into Python.
-6. Displays the extracted features, predicted time, measured time, returned-row count, query results, and JSON execution plan.
-7. Saves the query, summary, complete result rows, and execution plan in the output folder.
-
-The helper is intended for one read-only `SELECT` statement at a time. It rejects statements that do not begin with `SELECT` and queries containing internal semicolons. This is a basic guard, not a complete SQL security mechanism; only run trusted queries.
-
-## Database Requirements
-
-The notebook connects to a local MySQL database with these settings:
-
-| Setting | Default in notebook |
-|---|---|
-| Host | `localhost` |
-| Port | `3306` |
-| User | `root` |
-| Database | `sql_optimizer` |
-
-The notebook verifies the presence of the following tables:
-
-- `customers`
-- `orders`
-
-The example query joins these tables using `customer_id`, filters orders by date and amount, groups the results by city, and sorts by total revenue.
-
-**Important:** the notebook expects the database and its data to exist already. It does not include a database schema or a data-generation script.
-
-## Project Files
-
-Keep the arranged notebook, saved model artifact, and required CSV files together in the project folder unless you update the paths in the notebook.
-
-### Required model and saved input files
-
-| File | Purpose |
-|---|---|
-| `linear_query_time_model(1).joblib` | Saved model artifact expected by the initial path configuration; contains the model and feature list |
-| `final_model_metrics.csv` | Saved model evaluation metrics |
-| `linear_regression_predictions.csv` | Actual and predicted execution-time values |
-| `mysql_benchmark_features.csv` | Saved MySQL benchmark measurements and extracted features |
-| `final_optimization_summary.csv` | Saved index optimization summary |
-| `isolated_index_results.csv` | Saved isolated index experiment results |
-| `index_optimization_results.csv` | Additional saved index experiment results |
-
-The notebook also checks for other CSV files in the project folder. Missing optional result CSVs are skipped with a message.
-
-### Generated output folder
-
-The notebook creates a `project_outputs/` directory and writes tables, charts, and query-analysis artifacts there. Depending on which cells and queries are run, it can contain:
-
-| Output | Description |
-|---|---|
-| `database_tables.csv` | Names of tables found in the MySQL database |
-| `model_metrics_table.csv` | Copy of the displayed model metrics |
-| `predictions_table.csv` | Copy of the prediction data displayed by the notebook |
-| `actual_vs_predicted.png` | Scatter plot of measured versus predicted execution time |
-| `benchmark_summary.csv` | Mean, median, and standard deviation of time by query template |
-| `benchmark_mean_time_by_query.png` | Bar chart of mean execution time by query template |
-| `index_improvement_comparison.png` | Visualization of saved index experiment results |
-| `query_result_summary.csv` | Example query summary (filename depends on `save_prefix`) |
-| `query_result_rows.csv` | Complete query result rows (filename depends on `save_prefix`) |
-| `query_result_explain.json` | MySQL JSON execution plan |
-| `query_result_sql.txt` | SQL statement analyzed |
-
-The exact query-analysis filenames depend on the `save_prefix` supplied to `analyze_query()`.
-
-## Installation and Setup
-
-### 1. Prerequisites
-
-- Python 3.9 or later.
-- Jupyter Notebook or JupyterLab.
-- A running MySQL server.
-- The existing `sql_optimizer` database with the `customers` and `orders` tables.
-- The saved model artifact and project CSV files listed above.
-
-### 2. Install dependencies
-
-```bash
-pip install numpy pandas matplotlib scikit-learn mysql-connector-python joblib jupyter
+```
+.
+├── mysql_query_performance_optimization.ipynb
+├── README.md
+├── requirements.txt
+├── models/
+│   └── query_performance_model.joblib   # generated after training
+└── artifacts/
+    ├── mysql_benchmark_features.csv
+    ├── query_timing_summary.csv
+    ├── model_comparison.csv
+    ├── heldout_predictions.csv
+    ├── slow_query_templates.csv
+    ├── index_optimization_results.csv
+    └── *.png                               # generated plots
 ```
 
-### 3. Arrange the project folder
+The `models/` and `artifacts/` contents are generated when the notebook is executed. They do not need to exist before the first run.
 
-Place the following files in the same folder:
+## Database setup
 
-```text
-project/
-├── ml_final_arranged-checkpoint.ipynb
-├── linear_query_time_model(1).joblib
-├── final_model_metrics.csv
-├── linear_regression_predictions.csv
-├── mysql_benchmark_features.csv
-├── final_optimization_summary.csv
-├── isolated_index_results.csv
-├── index_optimization_results.csv
-└── project_outputs/                  # created by the notebook
+The notebook expects a MySQL database named `sql_optimizer` with two tables:
+
+```
+CREATE DATABASE IF NOT EXISTS sql_optimizer;
+USE sql_optimizer;
+
+CREATE TABLE customers (
+    customer_id INT PRIMARY KEY,
+    name VARCHAR(100),
+    city VARCHAR(50),
+    age INT,
+    salary DECIMAL(10,2)
+);
+
+CREATE TABLE orders (
+    order_id INT PRIMARY KEY,
+    customer_id INT,
+    amount DECIMAL(10,2),
+    order_date DATE,
+    FOREIGN KEY (customer_id) REFERENCES customers(customer_id)
+);
 ```
 
-If your model file has a different name, update `MODEL_PATH` in the notebook. Also update the hardcoded model path in the model-loading cell so both locations point to the correct file.
+Populate these tables with representative data before running the benchmark. The notebook checks that both tables exist but does not generate or overwrite your data.
 
-### 4. Configure MySQL
+## Installation
 
-The notebook requests the MySQL password at runtime using `getpass`, rather than requiring the password to be typed into the code.
+Create and activate a virtual environment (recommended), then install the dependencies:
 
-If your MySQL host, port, username, or database name differs from the defaults, update the connection settings in the notebook. Ensure the `customers` and `orders` tables are available.
+```
+python -m venv .venv
+```
 
-### 5. Run the notebook
+Windows:
 
-Start Jupyter:
+```
+.venv\Scripts\activate
+```
 
-```bash
+macOS/Linux:
+
+```
+source .venv/bin/activate
+```
+
+Install packages:
+
+```
+pip install -r requirements.txt
+```
+
+Launch Jupyter:
+
+```
 jupyter notebook
 ```
 
-Open `ml_final_arranged-checkpoint.ipynb` and run the cells from top to bottom. When prompted, enter the MySQL password.
+Open `mysql_query_performance_optimization.ipynb` and run the cells from top to bottom.
 
-## Running a New SQL Query
+## MySQL connection configuration
 
-Find the **Run and save a new query** section in the notebook. Edit the SQL assigned to `query`, then execute the cell.
+The notebook prompts for the MySQL password using `getpass`, so the password is not written into the notebook output. It uses these defaults:
 
-Example query included in the notebook:
+- Host: `localhost`
+- Port: `3306`
+- User: `root`
+- Database: `sql_optimizer`
 
-```sql
-SELECT
-    c.city,
-    COUNT(o.order_id) AS total_orders,
-    ROUND(SUM(o.amount), 2) AS total_revenue,
-    ROUND(AVG(o.amount), 2) AS average_order_amount
-FROM customers c
-JOIN orders o
-    ON c.customer_id = o.customer_id
-WHERE o.order_date >= '2025-01-01'
-  AND o.amount > 1000
-GROUP BY c.city
-HAVING COUNT(o.order_id) >= 5
-ORDER BY total_revenue DESC
-LIMIT 10;
+You can override host, port, user, and database using environment variables:
+
+```
+MYSQL_HOST
+MYSQL_PORT
+MYSQL_USER
+MYSQL_DATABASE
 ```
 
-The notebook displays the prediction, measured time, extracted features, returned rows, and MySQL execution plan. It saves the outputs in `project_outputs/`.
+Never commit database passwords, API keys, or other credentials to GitHub. If a real password was previously committed or exposed, rotate it.
 
-Use a different `save_prefix` for each query if you want to preserve multiple query runs.
+## How the notebook works
 
-## Important Notes and Limitations
+1. **Connect and inspect:** verifies the database tables and row counts.
+2. **Build workload:** defines read-only SQL templates covering filters, date/amount conditions, joins, sorting, and aggregation.
+3. **Benchmark:** warms up each query and records repeated elapsed times.
+4. **Extract plan features:** reads MySQL JSON plans and derives approximate row, table, and index counts.
+5. **Train models:** compares Linear Regression and Random Forest on the same query-template grouped split.
+6. **Evaluate:** reports MAE, RMSE, and R² and saves held-out predictions.
+7. **Index experiments:** measures selected queries before and after candidate indexes.
+8. **Live analysis:** predicts and measures a new read-only SELECT query.
 
-- **This is an arranged workflow notebook:** it loads an existing model and saved experiment results; it does not reproduce model training or the original index-creation experiments.
-- **Model artifact is required:** the notebook cannot make predictions if the Joblib model file is missing or its structure does not contain both `model` and `features`.
-- **Path configuration:** the notebook contains a machine-specific Windows path in its model-loading cell. Update it for your own system. Prefer paths relative to the notebook directory for portability.
-- **Database dependency:** the existing MySQL database and required tables must be configured separately.
-- **Benchmark variability:** measured query times can vary with hardware, data volume, cache state, server load, and MySQL configuration.
-- **Prediction limitations:** the saved model's R² is approximately 0.184, so predictions have limited explanatory power.
-- **Timing definition:** live measured time includes query execution and fetching all result rows into Python. It is not a pure server-side execution-time measurement.
-- **Index experiments:** the notebook displays previously saved index results; it does not create, drop, or modify indexes automatically.
-- **Security:** the read-only query helper uses basic input checks, not a full SQL parser or security boundary. Run only trusted SQL and do not expose database credentials.
+## Understanding the evaluation
 
-## Future Improvements
+- **MAE:** average absolute prediction error, in seconds.
+- **RMSE:** square root of mean squared error, in seconds; larger errors receive more weight.
+- **R²:** proportion of target variance explained on the test set. A low or negative value indicates weak predictive performance on that split.
 
-- Make all file paths relative to the notebook directory.
-- Add a reproducible database schema and sample-data setup script.
-- Add grouped cross-validation and evaluate the model on more query templates.
-- Extract additional execution-plan features, such as access type, full table scans, sorting, temporary tables, and join operations.
-- Collect repeated measurements under controlled cache and server-load conditions.
-- Compare additional regression models and tune their hyperparameters.
-- Improve prediction accuracy with a larger and more representative benchmark dataset.
-- Add a user interface for query analysis and performance recommendations.
+The notebook uses `GroupShuffleSplit` with query template names as groups. This prevents repeated measurements of the same template from appearing in both training and test sets. This is a more meaningful test of generalisation to unseen query templates than a random row split.
 
-## Suggested Repository Structure
+## Important measurement limitation
 
-```text
-mysql-query-performance-optimization/
-├── ml_final_arranged-checkpoint.ipynb
-├── linear_query_time_model(1).joblib
-├── final_model_metrics.csv
-├── linear_regression_predictions.csv
-├── mysql_benchmark_features.csv
-├── final_optimization_summary.csv
-├── isolated_index_results.csv
-├── index_optimization_results.csv
-├── project_outputs/
-└── README.md
+The timing code measures the elapsed duration around:
+
 ```
+cursor.execute(query)
+rows = cursor.fetchall()
+```
+
+Therefore, the recorded time includes query execution, result fetching, and Python–MySQL communication overhead. It is not a pure server-side execution-time measurement. `EXPLAIN FORMAT=JSON` provides estimated plan information; it does not provide the measured execution time used as the target.
+
+## Index experiment safety
+
+Index creation changes the database schema and can affect storage and write performance. Run index experiments only on a development or test database. Review existing indexes and foreign-key dependencies before creating or dropping indexes. The notebook does not automatically drop existing indexes.
+
+An index improvement observed in one benchmark run is workload- and environment-dependent. Caching, server load, data distribution, and query-plan changes can affect results.
+
+## Limitations and future work
+
+- The feature set is intentionally small and may not capture all causes of query latency.
+- `EXPLAIN` estimates are not actual row counts or execution times.
+- Query timings vary with caching, server load, hardware, and result size.
+- A modest R² should be reported honestly; it does not support claims of highly accurate prediction.
+- Future work could add more representative query templates, richer plan features, controlled repeated benchmark sessions, and further model comparisons such as gradient boosting.
+- The current system provides analysis and prediction; it does not automatically optimise or rewrite queries.
+
+## 
 
 ## Author
 
-**[Your Name]**
+Name = Mohitesh Thakur
 
----
-
-*This README describes the arranged notebook and its actual workflow. The model metrics and benchmark results are loaded from saved project files rather than recomputed by this notebook.*
+E-mail= thakurmohitesh@gmail.com
